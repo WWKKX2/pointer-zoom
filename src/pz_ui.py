@@ -75,7 +75,7 @@ def round_rect(cv, x0, y0, x1, y1, r, fill=None, outline=None, width=1):
                                              width=width))
         return items[0] if items else None
 
-    steps = 8
+    steps = 12                 # 每弧 12 段，圆角肉眼已无多边形棱角
 
     def arc(cx, cy, a0, a1):
         return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / steps)),
@@ -95,7 +95,9 @@ def round_rect(cv, x0, y0, x1, y1, r, fill=None, outline=None, width=1):
     flat = [round(c, 2) for p in pts for c in p]
     items = []
     if fill:
-        items.append(cv.create_polygon(flat, fill=fill))
+        # Tk 9 的多边形默认描边是 SystemButtonText（黑），fill-only 会凭空
+        # 多出一圈黑边 —— 必须显式关掉；Tk 8.6 上这个参数同样无害
+        items.append(cv.create_polygon(flat, fill=fill, outline=""))
     if outline:
         items.append(cv.create_line(flat, fill=outline, width=width,
                                     capstyle=tk.ROUND, joinstyle=tk.ROUND))
@@ -206,50 +208,52 @@ class Ticker:
 # --------------------------------------------------------------------- 色板
 
 _LIGHT = {
-    "bg":          "#f4f5f7",
+    # Claude 式暖色系：象牙纸底 + 白卡片 + 陶土橘点缀，所有灰都偏暖
+    "bg":          "#faf9f5",
     "card":        "#ffffff",
-    "card_alt":    "#f1f3f6",
-    "border":      "#e2e5ea",
-    "border_soft": "#edeff1",
-    "text":        "#15181d",
-    "text2":       "#6b7280",
-    "text3":       "#9aa2ae",
-    "accent":      "#3b6cf5",
-    "accent_soft": "#e8eeff",
+    "card_alt":    "#f0eee6",
+    "border":      "#e3e0d6",
+    "border_soft": "#eeebe2",
+    "text":        "#1f1e1d",
+    "text2":       "#6e6b63",
+    "text3":       "#9c978c",
+    "accent":      "#d97757",
+    "accent_soft": "#f6e8e0",
     "on_accent":   "#ffffff",
-    "track":       "#e4e7ec",
+    "track":       "#e8e5db",
     "thumb":       "#ffffff",
-    "thumb_edge":  "#3b6cf5",
-    "green":       "#25a55f",
-    "green_soft":  "#e6f5ec",
-    "red":         "#d9534f",
-    "off_track":   "#cfd4dc",
-    "press":       "#3b6cf5",
-    "release":     "#ef8b2c",
+    "thumb_edge":  "#d97757",
+    "green":       "#5e8a56",
+    "green_soft":  "#e9f0e3",
+    "red":         "#bf4d43",
+    "off_track":   "#d9d5c9",
+    "press":       "#d97757",
+    "release":     "#b98a3e",
     "shadow":      "#000000",
 }
 
 _DARK = {
-    "bg":          "#15171b",
-    "card":        "#1f232a",
-    "card_alt":    "#272c34",
-    "border":      "#30363f",
-    "border_soft": "#282e36",
-    "text":        "#eef1f5",
-    "text2":       "#9aa4b2",
-    "text3":       "#6c7684",
-    "accent":      "#6084ff",
-    "accent_soft": "#26324f",
+    # Claude 深色：暖炭底 + 深卡片，同一枚陶土橘提亮一档保证暗底可读
+    "bg":          "#262624",
+    "card":        "#30302e",
+    "card_alt":    "#3a3a37",
+    "border":      "#464540",
+    "border_soft": "#393936",
+    "text":        "#f5f4ef",
+    "text2":       "#a9a59c",
+    "text3":       "#7e7a72",
+    "accent":      "#e08d6d",
+    "accent_soft": "#42312b",
     "on_accent":   "#ffffff",
-    "track":       "#313842",
-    "thumb":       "#f2f5f9",
-    "thumb_edge":  "#6084ff",
-    "green":       "#38b673",
-    "green_soft":  "#1d3a2c",
-    "red":         "#e0645f",
-    "off_track":   "#3b434e",
-    "press":       "#6084ff",
-    "release":     "#f09b46",
+    "track":       "#3e3e3a",
+    "thumb":       "#f5f4ef",
+    "thumb_edge":  "#e08d6d",
+    "green":       "#8fae72",
+    "green_soft":  "#2f3a2a",
+    "red":         "#d0705c",
+    "off_track":   "#4c4c47",
+    "press":       "#e08d6d",
+    "release":     "#d4b06a",
     "shadow":      "#000000",
 }
 
@@ -258,13 +262,18 @@ THEMES = {"light": _LIGHT, "dark": _DARK}
 FONT_PREFS = ["Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
               "Noto Sans CJK SC", "WenQuanYi Micro Hei", "DejaVu Sans"]
 
+# 标题用衬线体 —— Claude 式的「衬线标题 + 无衬线正文」层级。
+# Windows 上 Georgia / Cambria 全员自带；中文没有衬线回退时交给 Tk 9 的字形回退。
+FONT_SERIF_PREFS = ["Georgia", "Cambria", "Palatino Linotype",
+                    "Book Antiqua", "Constantia", "Times New Roman"]
 
-def _pick_font(root):
+
+def _pick_font(root, prefs=None):
     try:
         avail = set(tkfont.families(root))
     except Exception:
         avail = set()
-    for name in FONT_PREFS:
+    for name in (prefs or FONT_PREFS):
         if name in avail:
             return name
     return "TkDefaultFont"
@@ -279,17 +288,19 @@ class UI:
         self.root = root
         self.theme = theme
         self.pal = dict(THEMES[theme])
-        self.font = _pick_font(root)
+        self.font = _pick_font(root)                    # 正文无衬线
+        self.font_serif = _pick_font(root, FONT_SERIF_PREFS)  # 标题衬线
 
-        # ---- 字号族：-1 用较细的体，因为中文用 bold 会糊 ----
-        f = self.font
-        self.f_title = (f, 16, "bold")
-        self.f_sub = (f, 9)
-        self.f_label = (f, 10)
-        self.f_num = (f, 10)
-        self.f_big = (f, 34, "bold")
-        self.f_small = (f, 9)
-        self.f_axis = (f, 8)
+        # ---- 字号族：整界面统一衬线（Georgia/Cambria，中文走 Tk 字形回退），
+        #      一律常规体 —— 中文 bold 会糊，衬线加粗更是灾难 ----
+        fs = self.font_serif
+        self.f_title = (fs, 18)
+        self.f_sub = (fs, 9)
+        self.f_label = (fs, 10)
+        self.f_num = (fs, 10)
+        self.f_big = (fs, 34)
+        self.f_small = (fs, 9)
+        self.f_axis = (fs, 8)
 
         self._reg = []      # (widget, bg_key, fg_key)
         self._extras = []   # 有 retheme() 的对象
@@ -355,32 +366,123 @@ class UI:
 
 # --------------------------------------------------------------------- 滚动条
 
-class Scrollbar(tk.Scrollbar):
-    """细滚动条。用原生 tk.Scrollbar 而不是 ttk 的，就是为了能自定义颜色。
+class Scrollbar(tk.Canvas):
+    """自绘细滚动条：极淡轨道 + 圆角拇指，没有箭头按钮。
 
-    拇指、轨道、hover 三种色都来自色板，`retheme()` 里重刷。
+    为什么不用系统原生 / ttk 的：
+    · Windows 上经典 `tk.Scrollbar` 无视 bg / troughcolor，一律按系统白色
+      渲染 —— 深色主题下就是一条扎眼的白杠；
+    · ttk clam 的拇指中间会画抓手线、两端带箭头 —— 抓手线与轨道同色时，
+      拇指看起来「中间断了一截」，而且和这套全自绘界面完全不搭。
+
+    接口与原滚动条一致：`set(first, last)` 由 yscrollcommand 调用，
+    `command` 收到 ("moveto", 比例) 后滚动主视图。拖拇指 / 点轨道都在这里
+    处理；滚轮由顶层窗口统一接管（见 `pointer_gui._on_wheel`）。
     """
 
     WIDTH = 10
+    MIN_THUMB = 30
 
-    def __init__(self, master, ui, **kw):
+    def __init__(self, master, ui, command=None, **kw):
         self.ui = ui
+        self.command = command
+        self._first, self._last = 0.0, 1.0
+        self._drag = None
         kw.setdefault("width", self.WIDTH)
         kw.setdefault("highlightthickness", 0)
         kw.setdefault("bd", 0)
-        kw.setdefault("relief", "flat")
-        kw.setdefault("elementborderwidth", 0)
+        kw.setdefault("bg", ui.c("bg"))
         super().__init__(master, **kw)
         ui.extra(self)
-        self.retheme()
+        # 悬停：拇指加宽 + 加深，和界面其它控件同一套补间内核
+        self._hover = Ticker(self, lambda _v: self.redraw(), ms=140)
+        self._hover.jump(0.0)
+        self.bind("<Configure>", lambda _e: self.redraw())
+        self.bind("<Enter>", lambda _e: self._hover.to(1.0))
+        self.bind("<Leave>", lambda _e: self._hover.to(0.0))
+        self.bind("<ButtonPress-1>", self._press)
+        self.bind("<B1-Motion>", self._move)
+        self.bind("<ButtonRelease-1>", self._release)
+
+    # ---- 对外接口（yscrollcommand 调） ----
+    def set(self, first, last):
+        try:
+            self._first, self._last = float(first), float(last)
+        except (TypeError, ValueError):
+            return
+        self.redraw()
+
+    # ---- 几何 ----
+    def _geom(self):
+        h = self.winfo_height()
+        if h <= 1:
+            h = 240
+        span = max(0.0, min(1.0, self._last - self._first))
+        if span >= 0.999:
+            th = h
+        else:
+            th = max(self.MIN_THUMB, h * span)
+        room = max(1.0, h - th)
+        y0 = 0.0 if span >= 0.999 else (self._first / max(1e-9, 1 - span)) * room
+        return h, th, y0, span, room
+
+    def _goto(self, frac):
+        if self.command:
+            self.command("moveto", "%.6f" % max(0.0, min(1.0, frac)))
+
+    def _press(self, evt):
+        h, th, y0, span, room = self._geom()
+        if span >= 0.999:
+            return None
+        if y0 <= evt.y <= y0 + th:              # 按在拇指上：开始拖
+            self._drag = (evt.y, self._first)
+        else:                                    # 点在轨道上：拇指中心跳过去
+            first = (evt.y - th / 2.0) / room * (1 - span)
+            first = max(0.0, min(1 - span, first))
+            self._goto(first)
+            self._drag = (evt.y, first)
+        return None
+
+    def _move(self, evt):
+        if self._drag is None:
+            return None
+        _h, _th, _y0, span, room = self._geom()
+        y_press, first0 = self._drag
+        first = first0 + (evt.y - y_press) / room * (1 - span)
+        self._goto(max(0.0, min(1 - span, first)))
+        return None
+
+    def _release(self, _evt):
+        self._drag = None
+        return None
+
+    # ---- 绘制 ----
+    def redraw(self):
+        p = self.ui.pal
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 1:
+            w = self.WIDTH
+        h, th, y0, span, room = self._geom()
+        hv = max(0.0, min(1.0, self._hover.value))
+        cx = w / 2.0
+        # 轨道常驻（内容不超出时也有一条极淡的底线，提示这里可滚）
+        round_rect(self, cx - 1.5, 2, cx + 1.5, h - 2, 1.5,
+                   fill=mix(p["bg"], p["border"], 0.55))
+        if span >= 0.999:
+            return
+        # 拇指：悬停时略微加宽、加深
+        half = 2.0 + 1.2 * hv
+        col = mix(p["text3"], p["text2"], hv)
+        round_rect(self, cx - half, y0 + 1, cx + half, y0 + th - 1,
+                   half, fill=col)
+
+    def stop_anims(self):
+        self._hover.stop()
 
     def retheme(self):
-        p = self.ui.pal
-        try:
-            self.configure(bg=p["text3"], troughcolor=p["bg"],
-                           activebackground=p["text2"])
-        except tk.TclError:
-            pass
+        self.configure(bg=self.ui.c("bg"))
+        self.redraw()
 
 
 # --------------------------------------------------------------------- 卡片
@@ -392,7 +494,12 @@ class Card(tk.Canvas):
     之后每次**宽度**变化会自动重新量高度 —— 文字换行跟着变，高度必须重算。
     """
 
-    RADIUS = 14
+    RADIUS = 16
+    # 柔和投影：画布四周留出几像素，画几圈向页面底色逐层过渡的实色环，
+    # 叠出渐隐的 drop-shadow（Canvas 不支持透明度，只能这么模拟）。
+    MARGIN = 3                 # 左右留白
+    MARGIN_B = 5               # 底部留白（投影向下偏，需要更多空间）
+    SHADOW = ((3, 0.04), (2, 0.07), (1, 0.11))   # (外扩像素, 混黑比例)
 
     def __init__(self, master, ui, pad=18, on_fit=None, **kw):
         self.ui = ui
@@ -419,8 +526,20 @@ class Card(tk.Canvas):
         h = self.winfo_height()
         if h <= 1:
             h = self.winfo_reqheight()
-        self.delete("bg")
-        round_rect(self, 0, 0, w - 1, max(1, h - 1), self.RADIUS,
+        # 清掉上一轮的圆角矩形再画。注意 round_rect 的图元没有 tag，
+        # delete("bg") 实际什么都删不掉 —— 不清的话每次重画都叠一层旧的，
+        # 尺寸/半径一变，旧层的边角就从新层底下露出来（换主题后是浅色残块）。
+        for item in self.find_all():
+            if item != self._win:
+                self.delete(item)
+        # 投影环从外到内画：环顶边比卡片顶边低 k 像素，被卡片盖住后只从
+        # 两侧和下缘露出 —— 正是经典「向下落影」的观感
+        m, mb = self.MARGIN, self.MARGIN_B
+        bg = self.ui.c("bg")
+        for k, a in self.SHADOW:
+            round_rect(self, m - k, k, w - 1 - m + k, h - 1 - mb + k,
+                       self.RADIUS + k, fill=mix(bg, self.ui.c("shadow"), a))
+        round_rect(self, m, 0, w - 1 - m, max(1, h - 1 - mb), self.RADIUS,
                    fill=self.ui.c("card"), outline=self.ui.c("border"))
         self.itemconfigure(self._win,
                            width=max(10, w - 2 * self.pad - 2))
@@ -436,7 +555,7 @@ class Card(tk.Canvas):
             self._fit_w = w
             self.inner.update_idletasks()
             self.configure(height=self.inner.winfo_reqheight()
-                           + 2 * self.pad + 2)
+                           + 2 * self.pad + 2 + self.MARGIN_B)
         finally:
             self._refitting = False
         if self.on_fit:
@@ -506,7 +625,7 @@ class Slider(tk.Canvas):
         super().__init__(master, **kw)
         ui.extra(self)
         # 0=常态 0.5=悬停 1=拖动：拇指半径跟着它平滑长大
-        self._glow = Ticker(self, lambda _v: self.redraw(), ms=120)
+        self._glow = Ticker(self, lambda _v: self.redraw(), ms=140)
         self._glow.jump(0.0)
         var.trace_add("write", lambda *_a: self.redraw())
         self.bind("<Configure>", lambda _e: self.redraw())
@@ -644,7 +763,7 @@ class Switch(tk.Canvas):
         super().__init__(master, **kw)
         ui.extra(self)
         # 0=关 1=开：同一个补间值同时驱动轨道颜色和钮的位置
-        self._pos = Ticker(self, lambda _v: self.redraw(), ms=170)
+        self._pos = Ticker(self, lambda _v: self.redraw(), ms=200)
         self._pos.jump(1.0 if var.get() else 0.0)
         var.trace_add("write", lambda *_a: self._animate())
         self.bind("<Enter>", lambda _e: self._hover_on(True))
@@ -722,7 +841,7 @@ class Segmented(tk.Canvas):
         super().__init__(master, **kw)
         ui.extra(self)
         # 高亮块的位置（单位=段索引，可以是小数 = 正在滑动）
-        self._pos = Ticker(self, lambda _v: self.redraw(), ms=190)
+        self._pos = Ticker(self, lambda _v: self.redraw(), ms=220)
         self._pos.jump(float(self._sel_index()))
         var.trace_add("write", lambda *_a: self._animate())
         self.bind("<Configure>", lambda _e: self.redraw())
@@ -809,7 +928,9 @@ class Segmented(tk.Canvas):
         self._pos.stop()
 
     def retheme(self):
-        self.configure(bg=self.ui.c("card"))
+        # 必须走 _bg_key：这个控件会被建在两种底色上（头部用 bg、卡片里用 card），
+        # 写死 "card" 会让头部那个在换主题后露出一块和页面不同的矩形。
+        self.configure(bg=self.ui.c(self._bg_key))
         self.redraw()
 
 
@@ -824,7 +945,7 @@ class Button(tk.Canvas):
     """
 
     H = 34
-    RADIUS = 10
+    RADIUS = 12
 
     def __init__(self, master, ui, text, command=None, kind="secondary",
                  bg="card", **kw):
@@ -844,7 +965,7 @@ class Button(tk.Canvas):
         super().__init__(master, **kw)
         ui.extra(self)
         # 悬停底色渐变 + 按下内缩，各一个补间
-        self._hl = Ticker(self, lambda _v: self.redraw(), ms=130)
+        self._hl = Ticker(self, lambda _v: self.redraw(), ms=160)
         self._pr = Ticker(self, lambda _v: self.redraw(), ms=90)
         self._hl.jump(0.0)
         self._pr.jump(0.0)
@@ -899,7 +1020,8 @@ class Button(tk.Canvas):
 
         if self.kind == "primary":
             base = p["accent"]
-            fill = mix(base, p["on_accent"], 0.18 * hl)
+            # Claude 式主按钮：悬停是微微加深，不是提亮
+            fill = mix(base, "#000000", 0.10 * hl)
             fg = p["on_accent"]
         elif self.kind == "secondary":
             base = p["card_alt"]
@@ -914,19 +1036,32 @@ class Button(tk.Canvas):
         if self.kind == "primary":
             fill = mix(fill, "#000000", 0.10 * pr)
 
-        # 按下时整体内缩一点点，视觉上像被按进去
+        # 按下时整体内缩一点点，视觉上像被按进去；底部多留 3px 画投影
         inset = 1.4 * pr
         x0, y0 = inset, inset
-        x1, y1 = w - 1 - inset, h - 1 - inset
+        x1, y1 = w - 1 - inset, h - 4 - inset
+
+        # 柔和投影：三圈向下渐淡的实色环（同卡片的画法，向父底色逐层过渡）。
+        # ghost 是扁平设计，不投影。
+        if self.kind != "ghost":
+            for k, a in ((3, 0.04), (2, 0.07), (1, 0.11)):
+                round_rect(self, x0 - k, y0 + k, x1 + k, y1 + k,
+                           self.RADIUS + k,
+                           fill=mix(parent_bg, p["shadow"], a))
+
         if self.kind == "ghost":
-            round_rect(self, x0, y0, x1, y1, self.RADIUS, fill=fill)
+            # 发丝描边让幽灵按钮的边缘也平滑收住，不再是裸色块
+            round_rect(self, x0, y0, x1, y1, self.RADIUS, fill=fill,
+                       outline=p["border_soft"])
         elif self.kind == "secondary":
             round_rect(self, x0, y0, x1, y1, self.RADIUS, fill=fill,
                        outline=p["border"])
         else:
-            round_rect(self, x0, y0, x1, y1, self.RADIUS, fill=fill)
+            # 主按钮加一圈微微加深的同色描边，边缘更瓷实
+            round_rect(self, x0, y0, x1, y1, self.RADIUS, fill=fill,
+                       outline=mix(fill, "#000000", 0.18))
 
-        self.create_text(w / 2, h / 2, text=self.text, fill=fg,
+        self.create_text(w / 2, (y0 + y1) / 2, text=self.text, fill=fg,
                          font=self.ui.f_label, state="disabled")
 
     def stop_anims(self):

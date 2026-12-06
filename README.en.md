@@ -150,7 +150,7 @@ The whole thing is one API call:
 ```c
 SystemParametersInfoW(0x2029 /* SPI_SETCURSORBASESIZE */, 0,
                       (PVOID)(UINT_PTR)size_px,
-                      flags);   /* 0 on animation frames, SPIF_SENDCHANGE once it settles */
+                      flags);   /* always 0: no profile write, no broadcast */
 ```
 
 A single call rescales the **entire** system cursor set (arrow, I-beam, hand, all resize arrows, busy) with the hotspot handled by Windows — no bitmap work at all.
@@ -228,9 +228,9 @@ pointer-zoom/
 ## Development
 
 ```bash
-python tests/test_logic.py     # pure logic, no hook, no cursor changes (48 checks)
+python tests/test_logic.py     # pure logic, no hook, no cursor changes (67 checks)
 python tests/test_e2e.py       # end-to-end, synthetic clicks (14 checks)
-python tests/test_gui.py       # GUI smoke test (45 checks, needs tkinter)
+python tests/test_gui.py       # GUI smoke test (57 checks, needs tkinter)
 python tests/test_tray.py      # tray pure logic (19 checks, no real tray)
 python tests/test_broadcast.py # flicker/twitch regression: broadcast timing (35 checks, no real cursor)
 python tests/test_hook.py      # mouse hook diagnostics

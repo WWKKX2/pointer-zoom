@@ -522,6 +522,8 @@ INI_TEMPLATE = """\
 ; 左键点托盘图标找回窗口，右键菜单可以彻底退出。
 ; false = 点 × 直接退出
 close_to_tray = {close_to_tray}
+; 窗口置顶：窗口是否始终显示在最前面。true = 置顶，false = 普通窗口
+topmost = {topmost}
 
 [pointer]
 ; 不点击时（平时）的指针大小，像素。范围 1-256。
@@ -566,7 +568,7 @@ quit = {hk_quit}
 
 # 出厂默认值 —— 就是作者自己长期用着最顺手的那一套
 INI_DEFAULTS = {
-    "close_to_tray": "true",
+    "close_to_tray": "true", "topmost": "true",
     "idle_size": 48, "click_size": 25, "trigger": "left", "enabled": "true",
     "press_ms": 80, "release_ms": 83,
     "press_curve": "ease_in_quad", "release_curve": "ease_out_quad",
@@ -598,6 +600,7 @@ def save_config(path, cfg):
     """把当前配置写回 ini。图形界面每次改动后调用。"""
     text = INI_TEMPLATE.format(
         close_to_tray="true" if cfg.get("close_to_tray") else "false",
+        topmost="true" if cfg.get("topmost", True) else "false",
         idle_size=cfg["idle_size"],
         click_size=cfg["click_size"],
         trigger=cfg["trigger"],
@@ -649,6 +652,9 @@ def load_config(path):
     return {
         "close_to_tray": gstr("general", "close_to_tray",
                               D["close_to_tray"]).lower() in (
+            "1", "true", "yes", "on"),
+        "topmost": gstr("general", "topmost",
+                        D["topmost"]).lower() in (
             "1", "true", "yes", "on"),
         "original_size": original,
         "idle_size": max(SIZE_MIN, min(SIZE_MAX, idle)),

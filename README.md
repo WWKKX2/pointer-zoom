@@ -72,6 +72,7 @@ cd pointer-zoom
 ```ini
 [general]
 close_to_tray = true      ; 关窗口不退出，缩到通知栏；false = 直接退出
+topmost = true            ; 窗口置顶；false = 普通窗口（两项都随开关自动保存）
 
 [pointer]
 idle_size = 48            ; 平时大小（px），写 auto 表示沿用系统当前设置
@@ -136,8 +137,8 @@ broadcast = every_frame  ; 退路：逐帧广播，仅作诊断用
 
 曲线下拉框下面那块画布会**实时画出两条曲线的真实尺寸轨迹** —— 不是抽象的缓动函数图，而是横轴时间、纵轴指针像素大小：
 
-- 蓝色 = 按下（从平时大小降下去）
-- 橙色 = 松开（升回平时大小，`ease_out_back` 会冲过头再回落）
+- 陶土橘 = 按下（从平时大小降下去）
+- 赭黄 = 松开（升回平时大小，`ease_out_back` 会冲过头再回落）
 
 换曲线、改时长、改大小，图立刻跟着变，调参不用靠猜。
 
@@ -148,13 +149,13 @@ broadcast = every_frame  ; 退路：逐帧广播，仅作诊断用
 ```c
 SystemParametersInfoW(0x2029 /* SPI_SETCURSORBASESIZE */, 0,
                       (PVOID)(UINT_PTR)size_px,
-                      flags);   /* 动画帧传 0，落定帧传 SPIF_SENDCHANGE */
+                      flags);   /* 始终传 0：不写用户配置、不广播 */
 ```
 
 一次调用，**整套系统光标**（箭头 / 文本 I 形 / 手型 / 各种调整大小箭头 / 忙碌圈）全部按像素等比缩放，热区由系统自己处理 —— 不需要碰任何位图。
 
 - 取值范围 `1 – 256`px，对应 Windows 设置页 1–15 档（32 / 48 / 64 / … / 256）
-- 动画帧 `flags = 0`，**既不带 `SPIF_UPDATEINIFILE`**（否则一秒写 60 次用户配置文件），**也不带 `SPIF_SENDCHANGE`**（否则一秒广播 60 次 `WM_SETTINGCHANGE`，见上文）
+- 动画帧、落定帧、snap 路径一律 `flags = 0`，**既不带 `SPIF_UPDATEINIFILE`**（否则一秒写 60 次用户配置文件），**也不带 `SPIF_SENDCHANGE`**（否则一秒广播 60 次 `WM_SETTINGCHANGE`，见上文）
 - 程序**只读不写注册表**，所以「原始大小」永远有一个可靠的真值来源
 
 `0x2029` 是未公开文档的 SPI 常量，公开 API 文档里查不到 `SPI_SETCURSORBASESIZE` 这个名字。仓库里的 [`tools/verify_spi.py`](tools/verify_spi.py) 可以在任意机器上复验它是否可用。
@@ -231,9 +232,9 @@ pointer-zoom/
 │  ├─ verify_spi.py          验证系统 API 是否可用
 │  ├─ screenshot.py          界面截图工具
 │  ├─ win_capture.py         GDI 抓图 + 手写 PNG 底层
-│  └─ probe_cursor.py        光标诊断探针（SPI 耗时 / 句柄重建 / 渲染尺寸）
-│     probe_flicker.py        高频采样光标可见性
-│     probe_size.py           采样光标位图尺寸轨迹
+│  ├─ probe_cursor.py        光标诊断探针（SPI 耗时 / 句柄重建 / 渲染尺寸）
+│  ├─ probe_flicker.py       高频采样光标可见性
+│  └─ probe_size.py          采样光标位图尺寸轨迹
 └─ docs/
    ├─ 技术方案.md             完整设计文档（含闪烁根因分析）
    └─ images/
@@ -244,9 +245,9 @@ pointer-zoom/
 ## 开发与测试
 
 ```bash
-python tests/test_logic.py     # 纯逻辑，不碰钩子不改指针（48 项）
+python tests/test_logic.py     # 纯逻辑，不碰钩子不改指针（67 项）
 python tests/test_e2e.py       # 端到端：合成点击走全链路（14 项）
-python tests/test_gui.py       # 界面冒烟测试（45 项，需要 tkinter）
+python tests/test_gui.py       # 界面冒烟测试（57 项，需要 tkinter）
 python tests/test_tray.py      # 托盘纯逻辑（19 项，不碰真实通知栏）
 python tests/test_broadcast.py # 闪烁/抽搐修复回归：广播时机与去重（35 项，不碰真实光标）
 python tests/test_hook.py      # 鼠标钩子诊断

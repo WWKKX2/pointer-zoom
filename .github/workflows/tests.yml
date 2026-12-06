@@ -29,14 +29,16 @@ jobs:
         run: python -m compileall -q src tests tools
 
       # 纯逻辑：不装钩子、不改指针，任何环境都能跑
-      - name: Logic tests (48 checks)
+      - name: Logic tests (67 checks)
         run: python tests/test_logic.py
 
       # 广播时机回归：apply_size 被换成记录器，不碰真实光标，CI 里也安全
-      - name: Broadcast regression (33 checks)
+      - name: Broadcast regression (35 checks)
         run: python tests/test_broadcast.py
 
-      # 默认配置必须能被解析，且 ini 模板里每个占位符都有值
+      # 默认配置必须能被解析，且 ini 模板里每个占位符都有值。
+      # 默认值断言跟着 INI_DEFAULTS 走：v1.1.2 起 broadcast 默认 none，
+      # 旧 ini 里的 settle 必须被静默升级成 none（那正是「偶尔抽搐」的修复）。
       - name: Default config sanity
         run: |
-          python -c "import sys; sys.path.insert(0, 'src'); import pointer_zoom as pz; assert 'broadcast = settle' in pz.DEFAULT_INI; assert pz._norm_broadcast('every_frame') == pz.BROADCAST_EVERY; print('config OK')"
+          python -c "import sys; sys.path.insert(0, 'src'); import pointer_zoom as pz; assert 'broadcast = none' in pz.DEFAULT_INI; assert pz._norm_broadcast('settle') == pz.BROADCAST_NONE; assert pz._norm_broadcast('every_frame') == pz.BROADCAST_EVERY; assert '{' not in pz.DEFAULT_INI; print('config OK')"

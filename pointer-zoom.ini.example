@@ -5,6 +5,8 @@
 ; 左键点托盘图标找回窗口，右键菜单可以彻底退出。
 ; false = 点 × 直接退出
 close_to_tray = true
+; 窗口置顶：窗口是否始终显示在最前面。true = 置顶，false = 普通窗口
+topmost = true
 
 [pointer]
 ; 不点击时（平时）的指针大小，像素。范围 1-256。

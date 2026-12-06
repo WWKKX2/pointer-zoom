@@ -47,7 +47,7 @@ import pointer_zoom as pz   # noqa: E402
 import pz_tray              # noqa: E402
 import pz_ui as ui           # noqa: E402
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 SUBTITLE = "按下鼠标时动画缩放系统光标"
 
 CARD_W = 528                 # 卡片初始宽度（窗口可拖宽，卡片会跟着拉伸）
@@ -130,7 +130,11 @@ class ZoomGui:
         return self.ui.reg(w, bg=bg, fg=fg)
 
     def _style_ttk(self):
-        """只用了 Combobox，把它压平成扁平观感。"""
+        """只用了 Combobox，把它压平成扁平观感。
+
+        下拉列表（popdown）不吃 ttk 样式，走 option 数据库，得单独给色，
+        否则深色主题下展开是一块白板。
+        """
         p = self.ui.pal
         try:
             st = ttk.Style()
@@ -141,6 +145,16 @@ class ZoomGui:
                    fieldbackground=[("readonly", "!disabled", p["card_alt"])],
                    background=[("readonly", "!disabled", p["card"])],
                    foreground=[("readonly", "!disabled", p["text"])])
+            self.root.option_add("*TCombobox*Listbox.background", p["card"])
+            self.root.option_add("*TCombobox*Listbox.foreground", p["text"])
+            # 展开列表的字体也归入全局衬线
+            self.root.option_add("*TCombobox*Listbox.font", self.ui.f_label)
+            self.root.option_add("*TCombobox*Listbox.selectBackground",
+                                 p["accent"])
+            self.root.option_add("*TCombobox*Listbox.selectForeground",
+                                 p["on_accent"])
+            self.root.option_add("*TCombobox*Listbox.bordercolor", p["border"])
+            self.root.option_add("*TCombobox*Listbox.relief", "flat")
         except Exception:
             pass
 
@@ -343,9 +357,12 @@ class ZoomGui:
         self.scroll.bind("<Configure>", self._on_scroll_resize)
         self.viewport.bind("<Configure>",
                            lambda _e: self._update_scrollregion())
-        # 事件会从子控件冒泡到 viewport，所以绑它一个就够；
-        # 指针落在 viewport 之外的空白画布上时，才走 scroll 自己那份。
-        self.viewport.bind("<MouseWheel>", self._on_wheel)
+        # Tk 的事件**不会**从子控件冒泡到父 Frame —— 绑在 viewport 上只有
+        # 指针正好落在卡片之间的空隙才生效，落在卡片上完全收不到（卡片盖住了
+        # 视口绝大部分面积，等于滚轮失灵）。绑到顶层窗口才行：每个子控件的
+        # bindtags 链里都有顶层窗口，滚轮落在窗口内任何位置都能收到。
+        # 下拉框展开后的 popdown 是独立 Toplevel，不受影响，滚它自己的列表。
+        self.root.bind("<MouseWheel>", self._on_wheel)
         self.scroll.bind("<MouseWheel>", self._on_wheel)
         for w in (self.viewport, self.scroll):
             w.bind("<Prior>", lambda _e: self.scroll.yview_scroll(-1, "pages"))
@@ -454,8 +471,8 @@ class ZoomGui:
         hint.grid(row=0, column=1, sticky="sw", padx=(16, 0))
         hint.configure(textvariable=self.var_hint)
 
-        self.bar = tk.Canvas(inner, height=8, bg=p["card"], highlightthickness=0,
-                             bd=0)
+        self.bar = self.ui.reg(
+            tk.Canvas(inner, height=8, highlightthickness=0, bd=0), bg="card")
         self.bar.grid(row=1, column=1, sticky="ew", padx=(16, 0))
         self.bar.bind("<Configure>", lambda _e: self._draw_bar())
 
@@ -464,7 +481,7 @@ class ZoomGui:
         pill.grid(row=0, column=2, rowspan=2, sticky="e", padx=(16, 0))
         pill.configure(width=96)
 
-        sep = tk.Frame(inner, bg=p["border"], height=1)
+        sep = self.ui.reg(tk.Frame(inner, height=1), bg="border")
         sep.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(14, 0))
 
         # 两个开关并排放，省一行高度
@@ -476,12 +493,11 @@ class ZoomGui:
         self._lbl(row, "启用", fg="text", bg="card").pack(side="left",
                                                           padx=(8, 0))
 
-        self.var_top = tk.BooleanVar(value=True)
+        self.var_top = tk.BooleanVar(value=bool(self.cfg.get("topmost", True)))
         ui.Switch(row, u, self.var_top,
-                  command=lambda: self.root.attributes(
-                      "-topmost", self.var_top.get())).pack(side="left",
-                                                            padx=(26, 0))
-        self.root.attributes("-topmost", True)
+                  command=self._on_toggle_top).pack(side="left",
+                                                    padx=(26, 0))
+        self.root.attributes("-topmost", self.var_top.get())
         self._lbl(row, "窗口置顶", fg="text2", bg="card").pack(side="left",
                                                                padx=(8, 0))
 
@@ -564,9 +580,9 @@ class ZoomGui:
                          self._on_curve_change, is_int=False,
                          entry_col=3, suffix_col=None)
 
-        self.canvas = tk.Canvas(inner, height=152, bg=self.ui.c("card"),
-                                highlightthickness=1,
-                                highlightbackground=self.ui.c("border"))
+        self.canvas = self.ui.reg(
+            tk.Canvas(inner, height=152, highlightthickness=1), bg="card")
+        self.canvas.configure(highlightbackground=self.ui.c("border"))
         self.canvas.grid(row=4, column=0, columnspan=4, sticky="ew",
                          pady=(12, 0))
         self.canvas.bind("<Configure>", lambda _e: self.draw_preview())
@@ -691,6 +707,7 @@ class ZoomGui:
         c["trigger"] = self.var_trigger.get()
         c["enabled"] = self.var_enabled.get()
         c["close_to_tray"] = bool(self.var_tray.get())
+        c["topmost"] = bool(self.var_top.get())
         self.app.anim.fps = c["fps"]
         # broadcast 没有对应的界面控件，但要原样透传给动画线程
         c["broadcast"] = c.get("broadcast", pz.BROADCAST_NONE)
@@ -726,6 +743,10 @@ class ZoomGui:
             self.app.pressed = False
             self.app.anim.snap(self.app.original)
 
+    def _on_toggle_top(self):
+        self.root.attributes("-topmost", self.var_top.get())
+        self._apply()
+
     def _on_toggle_tray(self):
         self._apply()
         if self.cfg["close_to_tray"]:
@@ -736,6 +757,7 @@ class ZoomGui:
     def _on_theme_change(self):
         self.ui.set_theme(self.var_theme.get())
         self._style_ttk()
+        self.canvas.configure(highlightbackground=self.ui.c("border"))
         self.draw_preview()
         self._draw_bar()
 
